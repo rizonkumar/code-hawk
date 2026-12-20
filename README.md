@@ -1,255 +1,214 @@
 <div align="center">
 
-# 🦅 Code Hawk
+<img src="app/icon.svg" width="56" height="56" alt="" />
 
-### AI-Powered Automated Code Review Platform
+# caret
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
-[![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?style=for-the-badge&logo=prisma)](https://www.prisma.io/)
+**Pull request reviews that point at the exact line.**
 
-_Supercharge your development workflow with intelligent, automated code reviews powered by Google Gemini AI_
+Open a pull request and, about a minute later, Caret comments on it: a walkthrough, issues ranked by
+severity with a file and line for each, a fix you can paste, and a verdict. Use Gemini for free, run
+a model on your own machine with Ollama, or bring your own OpenAI, Claude, Grok, Mistral, DeepSeek,
+Groq or OpenRouter key.
 
-[Features](#-features) • [Tech Stack](#-tech-stack) • [Getting Started](#-getting-started) • [Architecture](#-architecture) • [Contributing](#-contributing)
+[Features](#features) · [Models](#bring-your-own-model) · [Getting started](#getting-started) · [Architecture](#architecture) · [Scripts](#scripts)
 
 </div>
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/landing-dark.webp" />
+  <img alt="Caret landing page" src="docs/screenshots/landing-light.webp" />
+</picture>
 
-## 🚀 Features
+## Features
 
-### 🤖 AI-Powered Code Reviews
+- **Automatic reviews on GitHub.** Caret installs a signed webhook on the repositories you connect
+  and reviews every pull request when it is opened, pushed to, reopened or marked ready. Draft PRs
+  are skipped. Re-reviews update Caret's existing comment instead of adding a new one.
+- **Structured findings.** Each review has a summary, a file-by-file walkthrough, severity-ranked
+  issues (critical, major, minor, nit) pinned to `file:line` with a suggested fix, strengths, a
+  verdict (approve, request changes, needs discussion) and a sequence diagram when it helps.
+- **Context from your codebase.** Connected repositories are chunked, embedded and stored in
+  Pinecone. The most relevant files are pulled into every review prompt. This part is optional:
+  without Pinecone, Caret reviews the diff alone.
+- **Your choice of model.** Pick a provider and model per account. API keys are encrypted at rest
+  with AES-256-GCM and never sent back to the browser. Add your own review instructions
+  ("we use Zod, flag missing validation") and they go into every prompt.
+- **A dashboard that shows its work.** Review history with filters, a detail page for every review
+  with findings, the posted comment, model, duration and commit, live status while a review runs,
+  re-run on demand, repository index health, plan usage, and a ⌘K command palette.
+- **Built to fail loudly and safely.** Reviews move through `pending → processing → completed |
+  failed` and keep the error message. Webhook signatures are verified with a timing-safe compare.
+  Failed reviews don't count against your plan.
 
-- **Automatic PR Analysis** — Instantly review pull requests when opened or synchronized
-- **Context-Aware Reviews** — Uses RAG (Retrieval-Augmented Generation) with Pinecone vector database to understand your codebase
-- **Comprehensive Feedback** — Get detailed walkthroughs, sequence diagrams, strengths, issues with severity levels, and actionable suggestions
-- **Smart Prioritization** — Issues categorized by severity (Critical 🔴, Major 🟠, Minor 🟡, Nitpick 🔵)
+<table>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.webp" />
+        <img alt="Overview" src="docs/screenshots/overview-light.webp" />
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-detail-dark.webp" />
+        <img alt="Review detail" src="docs/screenshots/review-detail-light.webp" />
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/reviews-dark.webp" />
+        <img alt="Review history" src="docs/screenshots/reviews-light.webp" />
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-ai-dark.webp" />
+        <img alt="AI model settings" src="docs/screenshots/settings-ai-light.webp" />
+      </picture>
+    </td>
+  </tr>
+</table>
 
-### 📊 Developer Dashboard
+## Bring your own model
 
-- **Activity Overview** — Track commits, pull requests, and AI reviews with beautiful visualizations
-- **Contribution Graph** — GitHub-style contribution heatmap for the current year
-- **Monthly Analytics** — Bar charts showing monthly breakdown of development activity
-- **Real-time Statistics** — View connected repositories, commits analyzed, and reviews generated
+| Provider | Credentials | Good for |
+| --- | --- | --- |
+| **Google Gemini** (default) | Server key or your own | Free tier, long context, fast. Default model: `gemini-3.8-flash` |
+| **Ollama** | None, runs locally | Private and free. Your code never leaves your machine. Installed models are detected automatically |
+| **OpenAI** | Your key | Strong general reviews |
+| **Anthropic Claude** | Your key | Careful, detailed reasoning about code |
+| **xAI Grok** | Your key | Fast, large context |
+| **Mistral** | Your key | European hosting |
+| **DeepSeek** | Your key | Low cost |
+| **Groq** | Your key | Very fast open models |
+| **OpenRouter** | Your key | Any model behind one key |
 
-### 🔗 Seamless GitHub Integration
+Keys are resolved in this order: the user's saved key, then the server's environment key. Models
+that can't return structured output (small local models) fall back to a plain markdown review, and
+the verdict is still parsed from it.
 
-- **OAuth Authentication** — Secure login with GitHub via Better Auth
-- **Webhook Automation** — Automatic webhook setup for connected repositories
-- **Repository Management** — Connect, disconnect, and manage multiple repositories
-- **Pull Request Tracking** — Monitor all PRs with their review status
+> [!NOTE]
+> Ollama runs where the **server** runs. That's perfect for local development and self-hosting; a
+> hosted deployment can't reach `localhost:11434` on your laptop.
 
-### ⚡ Event-Driven Architecture
+## Tech stack
 
-- **Background Processing** — Powered by Inngest for reliable, scalable job processing
-- **Codebase Indexing** — Automatic indexing of repository files for context-aware reviews
-- **Async Review Generation** — Non-blocking review generation with status tracking
+| | |
+| --- | --- |
+| App | Next.js 16 (App Router, Cache Components), React 19, TypeScript |
+| UI | Tailwind CSS 4, Radix primitives (shadcn/ui), TanStack Query, IBM Plex Sans + Mono |
+| Data | PostgreSQL with Prisma 7 |
+| Auth | Better Auth with GitHub OAuth |
+| AI | Vercel AI SDK 7 with the Google, OpenAI, Anthropic, xAI, Mistral, DeepSeek, Groq and OpenAI-compatible (Ollama, OpenRouter) providers |
+| Context | Gemini embeddings + Pinecone |
+| Jobs | Inngest (review and indexing pipelines with retries) |
+| GitHub | Octokit, signed webhooks |
+| Monitoring | Sentry (optional, off unless a DSN is set) |
 
----
-
-## 🛠 Tech Stack
-
-| Category       | Technologies                                                    |
-| -------------- | --------------------------------------------------------------- |
-| **Frontend**   | Next.js 16, React 19, TailwindCSS 4, Radix UI, Recharts, Motion |
-| **Backend**    | Next.js API Routes, Server Actions                              |
-| **Database**   | PostgreSQL with Prisma ORM 7                                    |
-| **AI/ML**      | Google Gemini 2.5 Flash, AI SDK, Text Embeddings                |
-| **Vector DB**  | Pinecone for semantic code search                               |
-| **Auth**       | Better Auth with GitHub OAuth                                   |
-| **Queue**      | Inngest for event-driven background jobs                        |
-| **GitHub API** | Octokit for webhook and API integration                         |
-
----
-
-## 📦 Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Node.js 18+ or Bun
-- PostgreSQL database
-- GitHub OAuth App credentials
-- Google AI API key
-- Pinecone API key
+- [Bun](https://bun.sh) 1.4+ (or Node.js 20.9+)
+- PostgreSQL
+- A [GitHub OAuth app](https://github.com/settings/developers) with the callback
+  `http://localhost:3000/api/auth/callback/github`
+- A free [Gemini API key](https://aistudio.google.com/apikey), or [Ollama](https://ollama.com) running locally
+- Optional: a [Pinecone](https://www.pinecone.io) index (cosine, 768 dimensions) for codebase context
 
-### Installation
+### Setup
 
-1. **Clone the repository**
-
-   ```bash
-   git clone https://github.com/yourusername/code-hawk.git
-   cd code-hawk
-   ```
-
-2. **Install dependencies**
-
-   ```bash
-   bun install
-   # or
-   npm install
-   ```
-
-3. **Set up environment variables**
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Configure the following in `.env`:
-
-   ```env
-   # Database
-   DATABASE_URL="postgresql://..."
-
-   # Authentication
-   BETTER_AUTH_SECRET="your-secret"
-   GITHUB_CLIENT_ID="your-github-client-id"
-   GITHUB_CLIENT_SECRET="your-github-client-secret"
-
-   # AI Services
-   GOOGLE_GENERATIVE_AI_API_KEY="your-google-ai-key"
-   PINECONE_API_KEY="your-pinecone-key"
-   PINECONE_INDEX="your-index-name"
-
-   # App Configuration
-   NEXT_PUBLIC_APP_BASE_URL="http://localhost:3000"
-   ```
-
-4. **Set up the database**
-
-   ```bash
-   npx prisma generate
-   npx prisma db push
-   ```
-
-5. **Start the development server**
-
-   ```bash
-   bun dev
-   # or
-   npm run dev
-   ```
-
-6. **Start Inngest Dev Server** (in a separate terminal)
-
-   ```bash
-   npx inngest-cli@latest dev
-   ```
-
-7. Open [http://localhost:3000](http://localhost:3000) in your browser
-
----
-
-## 🏗 Architecture
-
-```
-code-hawk/
-├── app/                          # Next.js App Router
-│   ├── (auth)/                   # Authentication pages
-│   ├── api/                      # API routes
-│   │   ├── auth/                 # Better Auth endpoints
-│   │   ├── inngest/              # Inngest webhook handler
-│   │   └── webhooks/github/      # GitHub webhook receiver
-│   └── dashboard/                # Protected dashboard pages
-│       ├── repository/           # Repository management
-│       └── settings/             # User settings
-│
-├── components/                   # React components
-│   └── ui/                       # Shadcn/ui components
-│
-├── hooks/                        # Custom React hooks
-│
-├── inngest/                      # Background job functions
-│   ├── client.ts                 # Inngest client config
-│   └── functions/
-│       ├── index.ts              # Repository indexing
-│       └── review.ts             # AI review generation
-│
-├── lib/                          # Shared utilities
-│   ├── auth.ts                   # Better Auth configuration
-│   ├── db.ts                     # Prisma client
-│   └── pinecode.ts               # Pinecone client
-│
-├── module/                       # Feature modules
-│   ├── ai/                       # AI review logic & RAG
-│   ├── auth/                     # Auth components
-│   ├── dashboard/                # Dashboard features
-│   ├── github/                   # GitHub API integration
-│   ├── repository/               # Repository CRUD
-│   └── settings/                 # Settings management
-│
-└── prisma/
-    └── schema.prisma             # Database schema
+```bash
+git clone https://github.com/rizonkumar/code-hawk.git caret
+cd caret
+bun install
+cp .env.example .env      # fill in the values; every variable is documented
+bun run db:migrate
 ```
 
----
+Generate the two secrets with `openssl rand -base64 32` (use one for `BETTER_AUTH_SECRET` and one
+for `ENCRYPTION_KEY`).
 
-## 🔄 How It Works
+### Run
+
+```bash
+bun run dev               # http://localhost:3000
+bun run inngest:dev       # in a second terminal: background jobs
+```
+
+GitHub has to reach your webhook. Locally, expose port 3000 with a tunnel (for example
+`cloudflared tunnel --url http://localhost:3000`) and set `NEXT_PUBLIC_APP_BASE_URL` to the tunnel
+URL before connecting a repository.
+
+### Try it without GitHub
+
+`bun run db:seed-demo` fills a **local** database with a demo account, four repositories and a
+dozen reviews, and prints a session cookie so you can open the dashboard without signing in. It
+refuses to run against a remote database.
+
+## Architecture
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer
-    participant GH as GitHub
-    participant CH as Code Hawk
-    participant AI as Gemini AI
-    participant DB as Database
-
-    Dev->>GH: Opens Pull Request
-    GH->>CH: Webhook (PR Event)
-    CH->>DB: Fetch repository context
-    CH->>AI: Generate review with RAG context
-    AI->>CH: Comprehensive code review
-    CH->>GH: Post review comment
-    CH->>DB: Save review record
+  participant GH as GitHub
+  participant WH as Webhook route
+  participant IN as Inngest
+  participant RAG as Pinecone
+  participant LLM as Model provider
+  participant DB as Postgres
+  GH->>WH: pull_request event (signed)
+  WH->>WH: verify signature, check plan limit
+  WH->>DB: create review (pending)
+  WH->>IN: pr.review.requested
+  WH-->>GH: 202 Accepted
+  IN->>GH: fetch diff and PR details
+  IN->>RAG: retrieve related files
+  IN->>LLM: structured review prompt
+  LLM-->>IN: summary, issues, verdict
+  IN->>GH: create or update the Caret comment
+  IN->>DB: save result (completed)
 ```
 
-1. **Connect Repository** — User authenticates with GitHub and connects their repositories
-2. **Codebase Indexing** — Repository files are indexed and embedded in Pinecone for semantic search
-3. **PR Webhook** — When a PR is opened/updated, GitHub sends a webhook to Code Hawk
-4. **Context Retrieval** — Relevant code context is retrieved using RAG
-5. **AI Review** — Google Gemini analyzes the diff with codebase context
-6. **Review Posted** — Comprehensive review is posted as a PR comment
+```
+app/                 Routes: landing, login, dashboard, API (auth, inngest, GitHub webhook)
+components/          brand (logo, theme toggle), marketing sections, app shell, ui primitives
+inngest/             Client, typed events, review and indexing functions
+lib/                 db, auth, session guard, crypto, Pinecone, shared queries, Sentry options
+module/ai/           Provider registry, model resolution, prompt, diff budget, structured
+                     generation, comment rendering, review and index pipelines, settings actions
+module/github/       Octokit helpers and webhook signature verification
+module/payment/      Plan limits and usage
+module/{dashboard,repository,review,settings}/
+                     Server actions, hooks and components per feature
+prisma/              Schema and migrations
+scripts/             seed-demo.ts
+```
 
----
+Design decisions are written down in [DESIGN.md](DESIGN.md).
 
-## 📝 Review Format
+## Scripts
 
-Code Hawk generates structured reviews including:
+| Script | What it does |
+| --- | --- |
+| `bun run dev` | Start the dev server |
+| `bun run build` | Generate the Prisma client and build for production |
+| `bun run start` | Serve the production build |
+| `bun run lint` | ESLint |
+| `bun run typecheck` | TypeScript, no emit |
+| `bun run db:migrate` | Create and apply migrations in development |
+| `bun run db:deploy` | Apply migrations in production |
+| `bun run db:studio` | Open Prisma Studio |
+| `bun run db:seed-demo` | Seed a local database with demo data |
+| `bun run inngest:dev` | Run the Inngest dev server against the local app |
 
-- 📝 **Walkthrough** — File-by-file breakdown of changes
-- 🔄 **Sequence Diagram** — Mermaid.js visualization of code flow
-- 📋 **Summary** — Concise overview of the PR
-- ✅ **Strengths** — Highlights of good practices
-- 🚨 **Issues & Concerns** — Severity-rated problems with solutions
-- 💡 **Suggestions** — Actionable improvement recommendations
-- 🎯 **Verdict** — APPROVE, REQUEST CHANGES, or NEEDS DISCUSSION
-- 🎭 **Review Poem** — A creative touch to end the review!
+## Plans
 
----
+The free plan allows 5 connected repositories and 50 completed reviews a month. Limits live in
+[`module/payment/lib/subscription.ts`](module/payment/lib/subscription.ts).
 
-## 🤝 Contributing
+## License
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-
-**Built with ❤️ by [Rizon Kumar](https://github.com/rizonkumar)**
-
-⭐ Star this repo if you find it helpful!
-
-</div>
+[MIT](LICENSE)

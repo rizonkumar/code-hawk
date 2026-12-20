@@ -1,115 +1,72 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useProfile } from "../hooks/use-profile";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { useState } from "react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, AlertCircle } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { GitHubIcon } from "@/components/ui/github-icon";
+import { ErrorState } from "@/module/dashboard/components/states";
+import { useProfile, type Profile } from "../hooks/use-profile";
 
-export function ProfileForm() {
-  const { profile, isLoading, isError, error, updateProfile, isUpdating } =
-    useProfile();
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-
-  useEffect(() => {
-    if (profile) {
-      setName(profile.name || "");
-      setEmail(profile.email || "");
-    }
-  }, [profile]);
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-8 w-[200px] mb-2" />
-          <Skeleton className="h-4 w-[300px]" />
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-[100px]" />
-            <Skeleton className="h-10 w-full" />
-          </div>
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-[100px]" />
-            <Skeleton className="h-10 w-full" />
-          </div>
-          <Skeleton className="h-10 w-[120px]" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (isError) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Error</AlertTitle>
-        <AlertDescription>
-          {error instanceof Error ? error.message : "Failed to load profile"}
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    updateProfile({ name, email });
-  };
+function ProfileFields({ profile }: { profile: Profile }) {
+  const { updateProfile, isUpdating } = useProfile();
+  const [name, setName] = useState(profile.name ?? "");
+  const [email, setEmail] = useState(profile.email ?? "");
+  const dirty = name !== (profile.name ?? "") || email !== (profile.email ?? "");
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Profile</CardTitle>
-        <CardDescription>
-          Make changes to your profile here. Click save when you're done.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit}>
-          <div className="grid w-full items-center gap-6">
-            <div className="grid gap-2">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                placeholder="Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="flex justify-start">
-              <Button type="submit" disabled={isUpdating}>
-                {isUpdating && (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                )}
-                Save changes
-              </Button>
-            </div>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <form
+      className="divide-y rounded-lg border bg-card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        updateProfile({ name: name.trim(), email: email.trim() });
+      }}
+    >
+      <div className="flex items-center gap-4 px-5 py-4">
+        <Avatar className="size-12 rounded-md border">
+          <AvatarImage src={profile.image ?? undefined} alt="" />
+          <AvatarFallback className="rounded-md font-mono">{profile.name?.[0] ?? "?"}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 space-y-0.5">
+          <p className="truncate font-medium">{profile.name}</p>
+          <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <GitHubIcon className="size-3.5" /> Signed in with GitHub
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-5 px-5 py-5 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="profile-name">Name</Label>
+          <Input id="profile-name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="profile-email">Email</Label>
+          <Input id="profile-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 px-5 py-3">
+        <p className="font-mono text-[11px] text-muted-foreground">
+          member since {new Date(profile.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })}
+        </p>
+        <Button type="submit" size="sm" disabled={!dirty || isUpdating}>
+          {isUpdating ? "Saving…" : "Save changes"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function ProfileForm() {
+  const { profile, isLoading, error, refetch } = useProfile();
+  if (isLoading) return <Skeleton className="h-64 w-full max-w-2xl" />;
+  if (error || !profile) {
+    return <ErrorState title="Couldn't load your profile" error={error} onRetry={() => refetch()} />;
+  }
+  return (
+    <div className="max-w-2xl">
+      <ProfileFields key={profile.id + profile.name + profile.email} profile={profile} />
+    </div>
   );
 }

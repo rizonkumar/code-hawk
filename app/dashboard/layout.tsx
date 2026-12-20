@@ -1,36 +1,49 @@
+import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { AppSidebar } from "@/components/app-sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SIDEBAR_COOKIE_NAME, SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppTopbar } from "@/module/dashboard/components/app-topbar";
 import { requireAuth } from "@/module/auth/utils/auth-utils";
-import { Separator } from "@/components/ui/separator";
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
 
-const DashboardLayout = async ({ children }: { children: React.ReactNode }) => {
+/** Placeholder shown while the session is checked; mirrors the shell layout. */
+function ShellSkeleton() {
+  return (
+    <div className="flex min-h-svh" aria-busy>
+      <div className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block" />
+      <div className="flex-1 space-y-6 px-4 py-6 md:px-6 md:py-8">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-[108px] w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    </div>
+  );
+}
+
+async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   await requireAuth();
+  const cookieStore = await cookies();
+  const defaultOpen = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value !== "false";
 
   return (
-    <SidebarProvider>
+    <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar />
-
-      <SidebarInset className="flex min-h-screen min-w-0 flex-col overflow-hidden bg-muted/30">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="h-4" />
-          <h1 className="text-lg font-semibold tracking-tight">Dashboard</h1>
-        </header>
-
-        <main className="flex-1 overflow-auto">
-          <div className="mx-auto max-w-7xl p-4 md:p-6">
-            <div className="rounded-xl bg-background p-4 shadow-sm md:p-6">
-              {children}
-            </div>
+      <SidebarInset className="min-w-0 bg-background">
+        <AppTopbar />
+        <main id="main" className="flex-1">
+          <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-6 md:py-8">
+            {children}
           </div>
         </main>
       </SidebarInset>
     </SidebarProvider>
   );
-};
+}
 
-export default DashboardLayout;
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<ShellSkeleton />}>
+      <AuthenticatedShell>{children}</AuthenticatedShell>
+    </Suspense>
+  );
+}

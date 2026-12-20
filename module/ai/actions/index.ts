@@ -1,104 +1,88 @@
 "use server";
 
-import { inngest } from "@/inngest/client";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import prisma from "@/lib/db";
-import { getPullRequestDiff } from "@/module/github/lib/github";
-import {
-  canCreateReview,
-  incrementReviewCount,
-} from "@/module/payment/lib/subscription";
+import { findUserRepository } from "@/lib/repositories";
+import { UserFacingError, authedAction } from "@/lib/session";
+import { getGithubAccessToken, getPullRequest } from "@/module/github/lib/github";
+import { REVIEW_TRIGGER } from "../lib/constants";
+import { queueReview, type QueueReviewInput } from "../lib/review-queue";
+import type { ActionResult } from "../types";
 
-export const reviewPullRequest = async (
-  owner: string,
-  repoName: string,
+const REVIEWS_PATH = "/dashboard/reviews";
+
+async function enqueueOrThrow(input: QueueReviewInput): Promise<{ reviewId: string }> {
+  const result = await queueReview(input);
+  revalidatePath(REVIEWS_PATH);
+  if (!result.queued) throw new UserFacingError(result.error);
+  return { reviewId: result.reviewId };
+}
+
+async function requestReviewForUser(
+  userId: string,
+  repositoryId: string,
+  pullRequestNumber: number,
+  trigger: QueueReviewInput["trigger"]
+) {
+  const repository = await findUserRepository(userId, repositoryId);
+  if (!repository) throw new UserFacingError("Repository not found");
+
+  const token = await getGithubAccessToken(userId);
+  const pr = await getPullRequest(
+    token,
+    repository.owner,
+    repository.name,
+    pullRequestNumber
+  );
+
+  return enqueueOrThrow({
+    repository,
+    pullRequestNumber,
+    title: pr.title,
+    url: pr.url,
+    headSha: pr.headSha,
+    trigger,
+  });
+}
+
+const requestSchema = z.object({
+  repositoryId: z.string().min(1),
+  pullRequestNumber: z.number().int().positive(),
+});
+
+/** Queues a review of any pull request in a connected repository. */
+export async function requestReview(
+  repositoryId: string,
   pullRequestNumber: number
-) => {
-  try {
-    const repository = await prisma.repository.findFirst({
-      where: {
-        owner,
-        name: repoName,
-      },
-      include: {
-        user: {
-          include: {
-            accounts: {
-              where: {
-                providerId: "github",
-              },
-            },
-          },
-        },
-      },
+): Promise<ActionResult<{ reviewId: string }>> {
+  return authedAction(async (userId) => {
+    const input = requestSchema.safeParse({ repositoryId, pullRequestNumber });
+    if (!input.success) throw new UserFacingError("Invalid pull request");
+    return requestReviewForUser(
+      userId,
+      input.data.repositoryId,
+      input.data.pullRequestNumber,
+      REVIEW_TRIGGER.MANUAL
+    );
+  }, "Review queued");
+}
+
+/** Reviews the same pull request again (as a new review record). */
+export async function rerunReview(
+  reviewId: string
+): Promise<ActionResult<{ reviewId: string }>> {
+  return authedAction(async (userId) => {
+    const review = await prisma.review.findFirst({
+      where: { id: reviewId, repository: { userId } },
+      select: { repositoryId: true, pullRequestNumber: true },
     });
-
-    if (!repository) {
-      throw new Error(
-        `Repository ${owner}/${repoName} not found in database. Please reconnect the repository`
-      );
-    }
-
-    const canReview = await canCreateReview(repository.userId, repository.id);
-
-    // TODO: we need toast error message
-    if (!canReview) {
-      throw new Error(
-        "You have reached the limit of reviews for this repository"
-      );
-    }
-
-    const githubAccount = repository.user.accounts[0];
-
-    if (!githubAccount?.accessToken) {
-      throw new Error(
-        `No access token found for user ${repository.user.name}. Please reconnect the repository`
-      );
-    }
-
-    const token = githubAccount.accessToken;
-
-    await getPullRequestDiff(token, owner, repoName, pullRequestNumber);
-
-    await inngest.send({
-      name: "pr.review.requested",
-      data: {
-        owner,
-        repoName,
-        pullRequestNumber,
-        userId: repository.userId,
-      },
-    });
-
-    await incrementReviewCount(repository.user.id, repository.id);
-
-    return { success: true, message: "Review Queued" };
-  } catch (error) {
-    console.error("Error in reviewPullRequest:", error);
-    try {
-      const repository = await prisma.repository.findFirst({
-        where: {
-          owner,
-          name: repoName,
-        },
-      });
-      if (repository) {
-        await prisma.review.create({
-          data: {
-            repositoryId: repository.id,
-            pullRequestNumber,
-            pullRequestTitle: "Failed to fetch PR",
-            pullRequestURL: `https://github.com/${owner}/${repoName}/pull/${pullRequestNumber}`,
-            status: "failed",
-            review: error instanceof Error ? error.message : "Unknown error",
-          },
-        });
-      }
-    } catch (innerError) {
-      console.error("Error creating failed review record:", innerError);
-    }
-    return {
-      success: false,
-      message: error instanceof Error ? error.message : "Unknown error",
-    };
-  }
-};
+    if (!review) throw new UserFacingError("Review not found");
+    return requestReviewForUser(
+      userId,
+      review.repositoryId,
+      review.pullRequestNumber,
+      REVIEW_TRIGGER.RERUN
+    );
+  }, "Review queued");
+}

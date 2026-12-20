@@ -1,194 +1,90 @@
-"use server";
 import prisma from "@/lib/db";
+import { REVIEW_STATUS } from "@/module/ai/lib/constants";
+
+/**
+ * Plan limits. No payment provider is integrated: every user is FREE unless
+ * `user.subscriptionTier` is set to PRO manually. Usage is derived from the
+ * source tables, so it can never drift: only completed reviews count.
+ */
 
 export type SubscriptionTier = "FREE" | "PRO";
-export type SubscriptionStatus = "ACTIVE" | "CANCELLED" | "EXPIRED";
 
-export interface UserLimits {
-  tier: SubscriptionTier;
-  repositories: {
-    current: number;
-    limit: number | null; // null -> unlimited
-    canAdd: boolean;
-  };
-  reviews: {
-    [repositoryId: string]: {
-      current: number;
-      limit: number | null;
-      canAdd: boolean;
-    };
-  };
+interface TierLimits {
+  /** null = unlimited */
+  repositories: number | null;
+  reviewsPerMonth: number | null;
 }
 
-const TIER_LIMITS = {
-  FREE: {
-    repositories: 3,
-    reviewsPerRepo: 3,
-  },
-  PRO: {
-    repositories: null, // unlimited
-    reviewsPerRepo: null, // unlimited
-  },
-} as const;
+const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
+  FREE: { repositories: 5, reviewsPerMonth: 50 },
+  PRO: { repositories: null, reviewsPerMonth: null },
+};
 
-export async function getUserTier(userId: string): Promise<SubscriptionTier> {
+export interface UsageMeter {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+}
+
+export interface UsageSummary {
+  tier: SubscriptionTier;
+  periodStart: Date;
+  periodEnd: Date;
+  reviews: UsageMeter;
+  repositories: UsageMeter;
+}
+
+const meter = (used: number, limit: number | null): UsageMeter => ({
+  used,
+  limit,
+  remaining: limit === null ? null : Math.max(0, limit - used),
+});
+
+const hasRoom = ({ remaining }: UsageMeter) =>
+  remaining === null || remaining > 0;
+
+function currentPeriod(now = new Date()) {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { start, end };
+}
+
+async function getUserTier(userId: string): Promise<SubscriptionTier> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { subscriptionTier: true },
   });
-
-  return (user?.subscriptionTier as SubscriptionTier) || "FREE";
+  return user?.subscriptionTier === "PRO" ? "PRO" : "FREE";
 }
 
-async function getUserUsage(userId: string) {
-  let usage = await prisma.userUsage.findUnique({
-    where: { userId },
-  });
-
-  if (!usage) {
-    usage = await prisma.userUsage.create({
-      data: {
-        userId,
-        repositoryCount: 0,
-        reviewCounts: {},
+export async function computeUsage(userId: string): Promise<UsageSummary> {
+  const { start, end } = currentPeriod();
+  const [tier, reviewsUsed, repositoriesUsed] = await Promise.all([
+    getUserTier(userId),
+    prisma.review.count({
+      where: {
+        repository: { userId },
+        status: REVIEW_STATUS.COMPLETED,
+        createdAt: { gte: start, lt: end },
       },
-    });
-  }
+    }),
+    prisma.repository.count({ where: { userId } }),
+  ]);
+  const limits = TIER_LIMITS[tier];
 
-  return usage;
+  return {
+    tier,
+    periodStart: start,
+    periodEnd: end,
+    reviews: meter(reviewsUsed, limits.reviewsPerMonth),
+    repositories: meter(repositoriesUsed, limits.repositories),
+  };
 }
 
 export async function canConnectRepository(userId: string): Promise<boolean> {
-  const tier = await getUserTier(userId);
-
-  if (tier === "PRO") {
-    return true;
-  }
-
-  const usage = await getUserUsage(userId);
-  const limit = TIER_LIMITS.FREE.repositories;
-
-  return usage.repositoryCount < limit;
+  return hasRoom((await computeUsage(userId)).repositories);
 }
 
-export async function canCreateReview(
-  userId: string,
-  repositoryId: string
-): Promise<boolean> {
-  const tier = await getUserTier(userId);
-
-  if (tier === "PRO") {
-    return true;
-  }
-
-  const usage = await getUserUsage(userId);
-  const reviewCounts = usage.reviewCounts as Record<string, number>;
-  const currentCount = reviewCounts[repositoryId] || 0;
-  const limit = TIER_LIMITS.FREE.reviewsPerRepo;
-
-  return currentCount < limit;
-}
-
-export async function incrementRepositoryCount(userId: string): Promise<void> {
-  await prisma.userUsage.upsert({
-    where: { userId },
-    create: {
-      userId,
-      repositoryCount: 1,
-      reviewCounts: {},
-    },
-    update: {
-      repositoryCount: {
-        increment: 1,
-      },
-    },
-  });
-}
-
-export async function decrementRepositoryCount(userId: string): Promise<void> {
-  const usage = await getUserUsage(userId);
-
-  await prisma.userUsage.update({
-    where: { userId },
-    data: {
-      repositoryCount: Math.max(0, usage.repositoryCount - 1),
-    },
-  });
-}
-
-export async function incrementReviewCount(
-  userId: string,
-  repositoryId: string
-): Promise<void> {
-  const usage = await getUserUsage(userId);
-  const reviewCounts = usage.reviewCounts as Record<string, number>;
-
-  reviewCounts[repositoryId] = (reviewCounts[repositoryId] || 0) + 1;
-
-  await prisma.userUsage.update({
-    where: { userId },
-    data: {
-      reviewCounts,
-    },
-  });
-}
-
-export async function getRemainingLimits(userId: string): Promise<UserLimits> {
-  const tier = await getUserTier(userId);
-  const usage = await getUserUsage(userId);
-  const reviewCounts = usage.reviewCounts as Record<string, number>;
-
-  const limits: UserLimits = {
-    tier,
-    repositories: {
-      current: usage.repositoryCount,
-      limit: tier === "PRO" ? null : TIER_LIMITS.FREE.repositories,
-      canAdd:
-        tier === "PRO" || usage.repositoryCount < TIER_LIMITS.FREE.repositories,
-    },
-    reviews: {},
-  };
-
-  const repositories = await prisma.repository.findMany({
-    where: { userId },
-    select: { id: true },
-  });
-
-  for (const repo of repositories) {
-    const currentCount = reviewCounts[repo.id] || 0;
-    limits.reviews[repo.id] = {
-      current: currentCount,
-      limit: tier === "PRO" ? null : TIER_LIMITS.FREE.reviewsPerRepo,
-      canAdd: tier === "PRO" || currentCount < TIER_LIMITS.FREE.reviewsPerRepo,
-    };
-  }
-
-  return limits;
-}
-
-export async function updateUserTier(
-  userId: string,
-  tier: SubscriptionTier,
-  status: SubscriptionStatus,
-  polarSubscriptionId?: string
-): Promise<void> {
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      subscriptionTier: tier,
-      subscriptionStatus: status,
-    },
-  });
-}
-
-export async function updatePolarCustomerId(
-  userId: string,
-  polarCustomerId: string
-): Promise<void> {
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      polarCustomerId,
-    },
-  });
+export async function canCreateReview(userId: string): Promise<boolean> {
+  return hasRoom((await computeUsage(userId)).reviews);
 }

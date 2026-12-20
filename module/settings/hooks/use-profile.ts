@@ -1,47 +1,39 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getUserProfile, updateUserProfile } from "../actions";
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { getUserProfile, updateUserProfile } from "../actions";
+import { queryKeys } from "@/hooks/query-keys";
 
-export const useProfile = () => {
+export type Profile = Awaited<ReturnType<typeof getUserProfile>>;
+
+export function useProfile() {
   const queryClient = useQueryClient();
-
-  const {
-    data: profile,
-    isLoading,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: ["user-profile"],
-    queryFn: async () => await getUserProfile(),
-    staleTime: 1000 * 60 * 5, // 5 minutes
-    refetchOnWindowFocus: false,
+  const query = useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: () => getUserProfile(),
+    staleTime: 5 * 60_000,
   });
 
-  const updateMutation = useMutation({
+  const mutation = useMutation({
     mutationFn: async (data: { name: string; email: string }) => {
-      return await updateUserProfile(data);
+      const result = await updateUserProfile(data);
+      if (!result.success) throw new Error(result.error);
+      return result.user;
     },
-    onSuccess: (result) => {
-      if (result.success) {
-        toast.success("Profile updated successfully");
-        queryClient.invalidateQueries({
-          queryKey: ["user-profile"],
-        });
-      } else {
-        toast.error(result.error || "Failed to update profile");
-      }
+    onSuccess: () => {
+      toast.success("Profile saved");
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     },
-    onError: (error: any) => {
-      toast.error(error.message || "An unexpected error occurred");
-    },
+    onError: (error) => toast.error(error.message),
   });
 
   return {
-    profile,
-    isLoading,
-    isError,
-    error,
-    updateProfile: updateMutation.mutate,
-    isUpdating: updateMutation.isPending,
+    profile: query.data,
+    isLoading: query.isLoading,
+    error: query.error,
+    refetch: query.refetch,
+    updateProfile: mutation.mutate,
+    isUpdating: mutation.isPending,
   };
-};
+}

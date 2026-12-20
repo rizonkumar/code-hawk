@@ -1,25 +1,16 @@
-"use client";
+import type { Metadata } from "next";
+import { SETTINGS_TABS, type SettingsTab } from "@/components/app/routes";
+import { SettingsView } from "@/module/settings/components/settings-view";
 
-import { ProfileForm } from "@/module/settings/components/profile-form";
-import { Separator } from "@/components/ui/separator";
-import { RespositoryList } from "@/module/settings/components/repository-list";
+export const metadata: Metadata = { title: "Settings" };
 
-const SettingPage = () => {
-  return (
-    <div className="space-y-6 max-w-3xl">
-      <div className="space-y-0.5">
-        <h2 className="text-2xl font-bold tracking-tight">Settings</h2>
-        <p className="text-muted-foreground">
-          Manage your account settings and connected repositories.
-        </p>
-      </div>
-      <Separator />
-      <div className="space-y-10">
-        <ProfileForm />
-        <RespositoryList />
-      </div>
-    </div>
-  );
-};
+const isTab = (v?: string): v is SettingsTab => SETTINGS_TABS.includes(v as SettingsTab);
 
-export default SettingPage;
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+  return <SettingsView initialTab={isTab(tab) ? tab : "profile"} />;
+}
