@@ -1,216 +1,92 @@
 "use server";
-import { auth } from "@/lib/auth";
+
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { z } from "zod";
 import prisma from "@/lib/db";
-import { deleteWebHooks } from "@/module/github/lib/github";
+import {
+  disconnectUserRepository,
+  findUserRepository,
+  listUserRepositories,
+} from "@/lib/repositories";
+import { errorMessage, requireUserId } from "@/lib/session";
+
+const SETTINGS_PATH = "/dashboard/settings";
+const REPOSITORY_PATH = "/dashboard/repository";
+const MAX_NAME_LENGTH = 100;
+
+type Result<T extends object = object> =
+  | ({ success: true } & T)
+  | { success: false; error: string };
+
+function revalidateRepositoryPages() {
+  revalidatePath(SETTINGS_PATH, "page");
+  revalidatePath(REPOSITORY_PATH, "page");
+}
+
+async function asResult<T extends object>(
+  label: string,
+  run: () => Promise<T>
+): Promise<Result<T>> {
+  try {
+    return { success: true, ...(await run()) };
+  } catch (error) {
+    console.error(`[settings] ${label}:`, error);
+    return { success: false, error: errorMessage(error) };
+  }
+}
 
 export const getUserProfile = async () => {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      throw new Error("You must be logged in to access this resource");
-    }
-
-    const user = await prisma.user.findUnique({
-      where: {
-        id: session.user.id,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        createdAt: true,
-      },
-    });
-
-    if (!user) {
-      throw new Error("User not found");
-    }
-
-    return user;
-  } catch (error) {
-    console.error("Error fetching user profile:", error);
-    throw error;
-  }
+  const userId = await requireUserId();
+  return prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, image: true, createdAt: true },
+  });
 };
 
-export const updateUserProfile = async (data: {
-  name?: string;
-  email?: string;
-}) => {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+const profileSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(MAX_NAME_LENGTH).optional(),
+  email: z.email("Enter a valid email").optional(),
+});
 
-    if (!session?.user) {
-      throw new Error("You must be logged in to access this resource");
+export const updateUserProfile = async (data: { name?: string; email?: string }) =>
+  asResult("Error updating user profile", async () => {
+    const userId = await requireUserId();
+    const parsed = profileSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "Invalid profile");
     }
-
-    const updateUser = await prisma.user.update({
-      where: {
-        id: session.user.id,
-      },
-      data: {
-        name: data.name,
-        email: data.email,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-      },
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: parsed.data,
+      select: { id: true, name: true, email: true },
     });
+    revalidatePath(SETTINGS_PATH, "page");
+    return { user };
+  });
 
-    if (!updateUser) {
-      throw new Error("User not found");
+/** Connected repositories, including RAG index status and review counts. */
+export const getConnectedRepositories = async () =>
+  listUserRepositories(await requireUserId());
+
+export const disconnectRepository = async (repositoryId: string) =>
+  asResult("Error disconnecting repository", async () => {
+    const userId = await requireUserId();
+    const repository = await findUserRepository(userId, repositoryId);
+    if (!repository) throw new Error("Repository not found");
+
+    await disconnectUserRepository(repository);
+    revalidateRepositoryPages();
+    return {};
+  });
+
+export const disconnectAllRepository = async () =>
+  asResult("Error disconnecting all repositories", async () => {
+    const userId = await requireUserId();
+    const repositories = await prisma.repository.findMany({ where: { userId } });
+
+    for (const repository of repositories) {
+      await disconnectUserRepository(repository);
     }
-
-    revalidatePath("/dashboard/settings", "page");
-
-    return {
-      success: true,
-      user: updateUser,
-    };
-  } catch (error) {
-    console.error("Error updating user profile:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Something went wrong",
-    };
-  }
-};
-
-export const getConnectedRepositories = async () => {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      throw new Error("You must be logged in to access this resource");
-    }
-
-    const repositories = await prisma.repository.findMany({
-      where: {
-        userId: session.user.id,
-      },
-      select: {
-        id: true,
-        name: true,
-        fullName: true,
-        url: true,
-        createdAt: true,
-        owner: true,
-        language: true,
-        description: true,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
-
-    if (!repositories) {
-      return [];
-    }
-
-    return repositories;
-  } catch (error) {
-    console.error("Error fetching connected repositories:", error);
-    throw error;
-  }
-};
-
-export const disconnectRepository = async (repositoryId: string) => {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      throw new Error("You must be logged in to access this resource");
-    }
-
-    const repository = await prisma.repository.findUnique({
-      where: {
-        id: repositoryId,
-        userId: session.user.id,
-      },
-    });
-
-    if (!repository) {
-      throw new Error("Repository not found");
-    }
-
-    await deleteWebHooks(repository.owner, repository.name);
-    await prisma.repository.delete({
-      where: {
-        id: repositoryId,
-        userId: session.user.id,
-      },
-    });
-    revalidatePath("/dashboard/settings", "page");
-    revalidatePath("/dashboard/repository", "page");
-    return {
-      success: true,
-    };
-  } catch (error) {
-    console.error("Error disconnecting repository:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Something went wrong",
-    };
-  }
-};
-
-export const disconnectAllRepository = async () => {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      throw new Error("You must be logged in to access this resource");
-    }
-
-    const repositories = await prisma.repository.findMany({
-      where: {
-        userId: session.user.id,
-      },
-    });
-
-    if (!repositories) {
-      throw new Error("Repositories not found");
-    }
-
-    await Promise.all(
-      repositories.map(
-        async (repository) =>
-          await deleteWebHooks(repository.owner, repository.name)
-      )
-    );
-
-    const result = await prisma.repository.deleteMany({
-      where: {
-        userId: session.user.id,
-      },
-    });
-
-    revalidatePath("/dashboard/settings", "page");
-    revalidatePath("/dashboard/repository", "page");
-    return {
-      success: true,
-    };
-  } catch (error) {
-    console.error("Error disconnecting all repositories:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Something went wrong",
-    };
-  }
-};
+    revalidateRepositoryPages();
+    return { disconnected: repositories.length };
+  });

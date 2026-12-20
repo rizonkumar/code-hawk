@@ -1,5 +1,9 @@
 "use server";
 
+import prisma from "@/lib/db";
+import { computeReviewStats, type ReviewStats } from "@/lib/reviews";
+import { authedAction } from "@/lib/session";
+import type { ActionResult } from "@/module/ai/types";
 import {
   getAuthenticatedGithubClient,
   fetchUserContributions,
@@ -22,6 +26,9 @@ const MONTH_NAMES = [
 ] as const;
 
 const MONTHS_TO_SHOW = 6;
+const CONTRIBUTIONS_PER_LEVEL = 3;
+const MAX_CONTRIBUTION_LEVEL = 4;
+const PULL_REQUEST_SEARCH_LIMIT = 100;
 
 const normalizeCalendarData = (
   calendar: ContributionCalendar | ContributionCalendar[] | undefined
@@ -70,8 +77,8 @@ const processMonthlyCommits = (
   });
 };
 
-export const getContributionGraphData = async () => {
-  try {
+export async function getContributionGraphData() {
+  return authedAction(async () => {
     const { octokit, user } = await getAuthenticatedGithubClient();
     const calendar = await fetchUserContributions(octokit, user.login);
 
@@ -80,12 +87,14 @@ export const getContributionGraphData = async () => {
       throw new Error("Invalid contribution data structure");
     }
 
-    // Process contribution days with level calculation (0-4 scale for visualization)
     const contributions = calendarData.weeks.flatMap((week) =>
       week.contributionDays.map((day) => ({
         date: day.date,
         count: day.contributionCount,
-        level: Math.min(4, Math.floor(day.contributionCount / 3)),
+        level: Math.min(
+          MAX_CONTRIBUTION_LEVEL,
+          Math.floor(day.contributionCount / CONTRIBUTIONS_PER_LEVEL)
+        ),
       }))
     );
 
@@ -93,115 +102,97 @@ export const getContributionGraphData = async () => {
       contributions,
       totalContributions: calendarData.totalContributions,
     };
-  } catch (error) {
-    console.error("Error fetching contribution data:", error);
-    return new Error("Failed to fetch contribution data");
-  }
-};
+  });
+}
 
-export const getDashboardStatus = async () => {
-  try {
-    const { octokit, user } = await getAuthenticatedGithubClient();
+/** GitHub totals plus Caret's own repository and review statistics. */
+export async function getDashboardStatus() {
+  return authedAction(async () => {
+    const { octokit, user, userId } = await getAuthenticatedGithubClient();
 
-    // TODO: Fetch total connected repositories from DB;
-    const totalRepositories = 30;
-
-    // Fetch GitHub stats in parallel for better performance
-    const [commitsResult, pullRequestsResult] = await Promise.all([
-      octokit.rest.search.commits({
-        q: `author:${user.login}`,
-        per_page: 1,
-      }),
-      octokit.rest.search.issuesAndPullRequests({
-        q: `author:${user.login} type:pr`,
-        per_page: 1,
-      }),
-    ]);
-
-    const totalCommits = commitsResult.data.total_count || 0;
-    const totalPullRequests = pullRequestsResult.data.total_count || 0;
-
-    // TODO: COUNT AI REVIEW COUNT
-    const totalReviews = 44;
+    const [commitsResult, pullRequestsResult, totalRepositories, stats] =
+      await Promise.all([
+        octokit.rest.search.commits({ q: `author:${user.login}`, per_page: 1 }),
+        octokit.rest.search.issuesAndPullRequests({
+          q: `author:${user.login} type:pr`,
+          per_page: 1,
+        }),
+        prisma.repository.count({ where: { userId } }),
+        computeReviewStats(userId),
+      ]);
 
     return {
       totalRepositories,
-      totalCommits,
-      totalPullRequests,
-      totalReviews,
+      totalCommits: commitsResult.data.total_count || 0,
+      totalPullRequests: pullRequestsResult.data.total_count || 0,
+      ...stats,
     };
-  } catch (error) {
-    console.error("Error fetching dashboard status:", error);
-    return new Error("Failed to fetch dashboard status");
-  }
+  });
+}
+
+/** Review statistics only (no GitHub calls). */
+export async function getReviewStats(): Promise<ActionResult<ReviewStats>> {
+  return authedAction(computeReviewStats);
+}
+
+type MonthlyData = ReturnType<typeof initializeMonthlyData>;
+
+const incrementMonth = (
+  monthlyData: MonthlyData,
+  date: Date,
+  field: "pullRequests" | "reviews"
+) => {
+  const bucket = monthlyData[MONTH_NAMES[date.getMonth()]];
+  if (bucket) bucket[field] += 1;
 };
 
-export const generateSampleReviews = async (): Promise<
-  Array<{ createdAt: Date }>
-> => {
-  const now = new Date();
-  const sampleReviews: Array<{ createdAt: Date }> = [];
+function monthsAgo(months: number) {
+  const date = new Date();
+  date.setMonth(date.getMonth() - months, 1);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
 
-  for (let i = 0; i < 45; i++) {
-    const randomDayAgo = Math.floor(Math.random() * 180);
-    const reviewDate = new Date(now);
-    reviewDate.setDate(reviewDate.getDate() - randomDayAgo);
-    sampleReviews.push({ createdAt: reviewDate });
-  }
-
-  return sampleReviews;
-};
-
-export const getMonthlyActivity = async () => {
+/** GitHub commits and pull requests since a date; empty when GitHub is unreachable. */
+async function fetchGithubActivity(since: Date) {
   try {
     const { octokit, user } = await getAuthenticatedGithubClient();
-    const calendar = await fetchUserContributions(octokit, user.login);
+    const [calendar, pullRequests] = await Promise.all([
+      fetchUserContributions(octokit, user.login),
+      octokit.rest.search.issuesAndPullRequests({
+        q: `author:${user.login} type:pr created:>=${since.toISOString().split("T")[0]}`,
+        per_page: PULL_REQUEST_SEARCH_LIMIT,
+      }),
+    ]);
+    return { calendar: normalizeCalendarData(calendar), pullRequests: pullRequests.data.items };
+  } catch (error) {
+    console.error("GitHub activity unavailable:", error);
+    return { calendar: null, pullRequests: [] };
+  }
+}
 
-    if (!calendar) {
-      return [];
-    }
+/**
+ * Commits, pull requests and Caret reviews per month for the last six months.
+ * Review counts come from the database, so they show even when GitHub is unreachable.
+ */
+export async function getMonthlyActivity() {
+  return authedAction(async (userId) => {
+    const since = monthsAgo(MONTHS_TO_SHOW - 1);
+    const [reviews, github] = await Promise.all([
+      prisma.review.findMany({
+        where: { repository: { userId }, createdAt: { gte: since } },
+        select: { createdAt: true },
+      }),
+      fetchGithubActivity(since),
+    ]);
 
     const monthlyData = initializeMonthlyData();
+    if (github.calendar) processMonthlyCommits(github.calendar, monthlyData);
+    reviews.forEach((review) => incrementMonth(monthlyData, review.createdAt, "reviews"));
+    github.pullRequests.forEach((pr) =>
+      incrementMonth(monthlyData, new Date(pr.created_at), "pullRequests")
+    );
 
-    const calendarData = normalizeCalendarData(calendar);
-    if (calendarData) {
-      processMonthlyCommits(calendarData, monthlyData);
-    }
-
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
-    // TODO: Review's Real Data
-    const reviews = await generateSampleReviews();
-    reviews.forEach((review) => {
-      const monthKey = MONTH_NAMES[review.createdAt.getMonth()];
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].reviews++;
-      }
-    });
-
-    const { data: pullRequests } =
-      await octokit.rest.search.issuesAndPullRequests({
-        q: `author:${user.login} type:pr created:>${
-          sixMonthsAgo.toISOString().split("T")[0]
-        }`,
-        per_page: 100,
-      });
-
-    pullRequests.items.forEach((pr) => {
-      const date = new Date(pr.created_at);
-      const monthKey = MONTH_NAMES[date.getMonth()];
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].pullRequests++;
-      }
-    });
-
-    return Object.keys(monthlyData).map((month) => ({
-      month,
-      ...monthlyData[month],
-    }));
-  } catch (error) {
-    console.error("Error fetching monthly activity:", error as Error);
-    return new Error("Failed to fetch monthly activity");
-  }
-};
+    return Object.entries(monthlyData).map(([month, data]) => ({ month, ...data }));
+  });
+}

@@ -72,11 +72,54 @@ export type ActionResult<T = undefined> =
  *
  * Review actions (module/ai/actions/index.ts):
  *
- *   rerunReview(reviewId: string): Promise<ActionResult>
- *   requestReview(repositoryId: string, pullRequestNumber: number): Promise<ActionResult>
+ *   rerunReview(reviewId: string): Promise<ActionResult<{ reviewId: string }>>
+ *   requestReview(repositoryId: string, pullRequestNumber: number): Promise<ActionResult<{ reviewId: string }>>
+ *
+ * A re-run creates a new Review record; the GitHub comment is edited in place
+ * (found via a hidden marker) rather than posting a new one.
  *
  * Review records gain: provider (string | null), model (string | null), durationMs (int | null),
  * verdict ("APPROVE" | "REQUEST_CHANGES" | "NEEDS_DISCUSSION" | null),
  * issueCounts (Json: { critical, major, minor, nit }), headSha (string | null), error (string | null).
  * status is one of "pending" | "processing" | "completed" | "failed".
+ * Also: trigger ("webhook" | "manual" | "rerun") and result (StructuredReview | null, via getReviewById).
  */
+
+/* ------------------------------------------------------------------------ */
+/* Review records                                                            */
+/* ------------------------------------------------------------------------ */
+
+export type ReviewStatus = "pending" | "processing" | "completed" | "failed";
+export type ReviewTrigger = "webhook" | "manual" | "rerun";
+export type ReviewVerdict = "APPROVE" | "REQUEST_CHANGES" | "NEEDS_DISCUSSION";
+export type IssueSeverity = "critical" | "major" | "minor" | "nit";
+
+export type IssueCounts = Record<IssueSeverity, number>;
+
+export interface ReviewIssue {
+  severity: IssueSeverity;
+  file: string;
+  line?: number | null;
+  title: string;
+  detail: string;
+  suggestion?: string | null;
+}
+
+/** Stored on Review.result when the model returned structured output. */
+export interface StructuredReview {
+  summary: string;
+  walkthrough: { file: string; change: string }[];
+  issues: ReviewIssue[];
+  strengths: string[];
+  verdict: ReviewVerdict;
+  mermaid?: string | null;
+}
+
+/** RAG indexing state of a connected repository. */
+export type RepositoryIndexStatus =
+  | "idle"
+  | "indexing"
+  | "ready"
+  | "failed"
+  /** RAG is not available (no PINECONE_API_KEY or no Google key for embeddings) */
+  | "disabled";

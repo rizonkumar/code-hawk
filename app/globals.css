@@ -4,90 +4,128 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.18 0 0);
+/*
+ * Caret design tokens. Source of truth: DESIGN.md.
+ * Warm neutrals (hue 70–85), a single Caret-amber accent, functional severity colors.
+ * Depth comes from surface steps + 1px borders, not shadows.
+ */
 
-  --card: oklch(0.98 0 0);
-  --card-foreground: oklch(0.18 0 0);
+:root {
+  --background: oklch(0.985 0.003 85);
+  --foreground: oklch(0.22 0.01 70);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.01 70);
 
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0 0);
+  --popover-foreground: oklch(0.22 0.01 70);
 
-  --primary: oklch(0.65 0.16 245);
-  --primary-foreground: oklch(1 0 0);
+  /* Caret amber. Darker in light mode so white text on it passes AA (4.6:1). */
+  --primary: oklch(0.555 0.145 55);
+  --primary-foreground: oklch(0.99 0.004 85);
 
-  --secondary: oklch(0.95 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
+  --secondary: oklch(0.955 0.005 80);
+  --secondary-foreground: oklch(0.24 0.01 70);
 
-  --muted: oklch(0.96 0 0);
-  --muted-foreground: oklch(0.45 0 0);
+  --muted: oklch(0.955 0.005 80);
+  --muted-foreground: oklch(0.5 0.01 70);
 
-  --accent: oklch(0.94 0 0);
-  --accent-foreground: oklch(0.18 0 0);
+  --accent: oklch(0.945 0.006 80);
+  --accent-foreground: oklch(0.22 0.01 70);
 
-  --destructive: oklch(0.62 0.23 25);
-  --destructive-foreground: oklch(1 0 0);
+  --destructive: oklch(0.56 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
 
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.93 0 0);
-  --ring: oklch(0.65 0.16 245);
+  --border: oklch(0.91 0.006 80);
+  --input: oklch(0.88 0.006 80);
+  --ring: oklch(0.555 0.145 55);
 
-  --sidebar: oklch(0.98 0 0);
-  --sidebar-foreground: oklch(0.18 0 0);
+  /* Severity (reviews only, never decoration). Light values darkened for text contrast. */
+  --sev-critical: oklch(0.55 0.2 27);
+  --sev-major: oklch(0.58 0.16 48);
+  --sev-minor: oklch(0.6 0.12 90);
+  --sev-nit: oklch(0.55 0.08 240);
+  --success: oklch(0.55 0.13 150);
+  --added: oklch(0.55 0.13 150);
+  --removed: oklch(0.55 0.2 27);
 
-  --sidebar-accent: oklch(0.93 0 0);
-  --sidebar-accent-foreground: oklch(0.18 0 0);
+  --chart-1: oklch(0.555 0.145 55);
+  --chart-2: oklch(0.45 0.01 70);
+  --chart-3: oklch(0.55 0.13 150);
+  --chart-4: oklch(0.55 0.08 240);
+  --chart-5: oklch(0.72 0.01 70);
 
-  --sidebar-border: oklch(0.9 0 0);
-  --sidebar-ring: oklch(0.65 0.16 245);
+  --sidebar: oklch(0.97 0.004 82);
+  --sidebar-foreground: oklch(0.22 0.01 70);
+  --sidebar-primary: oklch(0.555 0.145 55);
+  --sidebar-primary-foreground: oklch(0.99 0.004 85);
+  --sidebar-accent: oklch(0.93 0.006 80);
+  --sidebar-accent-foreground: oklch(0.22 0.01 70);
+  --sidebar-border: oklch(0.91 0.006 80);
+  --sidebar-ring: oklch(0.555 0.145 55);
 
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --radius: 0.5rem;
 
-  --radius: 0.75rem;
+  --ease-out-caret: cubic-bezier(0.2, 0, 0, 1);
 }
 
 .dark {
-  --background: oklch(0 0 0);
-  --foreground: oklch(0.92 0 0);
+  --background: oklch(0.165 0.006 70);
+  --foreground: oklch(0.93 0.008 85);
 
-  --card: oklch(0.12 0 0);
-  --card-foreground: oklch(0.92 0 0);
+  --card: oklch(0.2 0.006 70);
+  --card-foreground: oklch(0.93 0.008 85);
 
-  --popover: oklch(0.12 0 0);
-  --popover-foreground: oklch(0.92 0 0);
+  --popover: oklch(0.215 0.006 70);
+  --popover-foreground: oklch(0.93 0.008 85);
 
-  --primary: oklch(0.65 0.16 245);
-  --primary-foreground: oklch(1 0 0);
+  --primary: oklch(0.78 0.14 70);
+  --primary-foreground: oklch(0.2 0.02 60);
 
-  --secondary: oklch(0.18 0 0);
-  --secondary-foreground: oklch(0.92 0 0);
+  --secondary: oklch(0.24 0.006 70);
+  --secondary-foreground: oklch(0.93 0.008 85);
 
-  --muted: oklch(0.16 0 0);
-  --muted-foreground: oklch(0.55 0 0);
+  --muted: oklch(0.23 0.006 70);
+  --muted-foreground: oklch(0.68 0.01 80);
 
-  --accent: oklch(0.18 0 0);
-  --accent-foreground: oklch(0.92 0 0);
+  --accent: oklch(0.25 0.006 70);
+  --accent-foreground: oklch(0.93 0.008 85);
 
-  --destructive: oklch(0.62 0.23 25);
-  --destructive-foreground: oklch(1 0 0);
+  --destructive: oklch(0.63 0.2 27);
+  --destructive-foreground: oklch(0.98 0 0);
 
-  --border: oklch(0.22 0 0);
-  --input: oklch(0.22 0 0);
-  --ring: oklch(0.65 0.16 245);
+  --border: oklch(0.28 0.006 70);
+  --input: oklch(0.31 0.006 70);
+  --ring: oklch(0.78 0.14 70);
 
-  --sidebar: oklch(0 0 0);
-  --sidebar-foreground: oklch(0.9 0 0);
+  --sev-critical: oklch(0.68 0.19 27);
+  --sev-major: oklch(0.74 0.15 52);
+  --sev-minor: oklch(0.84 0.13 95);
+  --sev-nit: oklch(0.72 0.08 240);
+  --success: oklch(0.74 0.14 150);
+  --added: oklch(0.74 0.14 150);
+  --removed: oklch(0.68 0.19 27);
 
-  --sidebar-accent: oklch(0.16 0 0);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
+  --chart-1: oklch(0.78 0.14 70);
+  --chart-2: oklch(0.75 0.01 80);
+  --chart-3: oklch(0.74 0.14 150);
+  --chart-4: oklch(0.72 0.08 240);
+  --chart-5: oklch(0.45 0.008 70);
 
-  --sidebar-border: oklch(0.25 0 0);
-  --sidebar-ring: oklch(0.65 0.16 245);
+  --sidebar: oklch(0.145 0.006 70);
+  --sidebar-foreground: oklch(0.9 0.008 85);
+  --sidebar-primary: oklch(0.78 0.14 70);
+  --sidebar-primary-foreground: oklch(0.2 0.02 60);
+  --sidebar-accent: oklch(0.22 0.006 70);
+  --sidebar-accent-foreground: oklch(0.95 0.008 85);
+  --sidebar-border: oklch(0.26 0.006 70);
+  --sidebar-ring: oklch(0.78 0.14 70);
 }
 
 @theme inline {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -108,16 +146,35 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-sev-critical: var(--sev-critical);
+  --color-sev-major: var(--sev-major);
+  --color-sev-minor: var(--sev-minor);
+  --color-sev-nit: var(--sev-nit);
+  --color-success: var(--success);
+  --color-added: var(--added);
+  --color-removed: var(--removed);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --ease-caret: var(--ease-out-caret);
 }
 
 @layer base {
@@ -125,7 +182,212 @@
     @apply border-border outline-ring/50;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scroll-padding-top: 5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 30%, transparent);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  /* Reduced motion is handled per component (motion/react useReducedMotion,
+     motion-safe: variants), not with a global duration override. */
+}
+
+/* Small uppercase mono label: section eyebrows, table headers, metadata. */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/*
+ * Rendered markdown reviews. Used as `prose dark:prose-invert`.
+ * Maps the typography plugin onto brand tokens so both modes follow the theme.
+ */
+.prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--foreground);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  --tw-prose-invert-body: var(--foreground);
+  --tw-prose-invert-headings: var(--foreground);
+  --tw-prose-invert-lead: var(--muted-foreground);
+  --tw-prose-invert-links: var(--foreground);
+  --tw-prose-invert-bold: var(--foreground);
+  --tw-prose-invert-counters: var(--muted-foreground);
+  --tw-prose-invert-bullets: var(--muted-foreground);
+  --tw-prose-invert-hr: var(--border);
+  --tw-prose-invert-quotes: var(--foreground);
+  --tw-prose-invert-quote-borders: var(--border);
+  --tw-prose-invert-captions: var(--muted-foreground);
+  --tw-prose-invert-code: var(--foreground);
+  --tw-prose-invert-pre-code: var(--foreground);
+  --tw-prose-invert-pre-bg: var(--muted);
+  --tw-prose-invert-th-borders: var(--border);
+  --tw-prose-invert-td-borders: var(--border);
+
+  max-width: 72ch;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.prose :where(h1, h2, h3, h4):not(:where([class~="not-prose"] *)) {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.prose :where(h1):not(:where([class~="not-prose"] *)) {
+  font-size: 1.5rem;
+}
+
+.prose :where(h2):not(:where([class~="not-prose"] *)) {
+  font-size: 1.1875rem;
+  margin-top: 2em;
+  padding-bottom: 0.4em;
+  border-bottom: 1px solid var(--border);
+}
+
+.prose :where(h3):not(:where([class~="not-prose"] *)) {
+  font-size: 1rem;
+}
+
+.prose :where(a):not(:where([class~="not-prose"] *)) {
+  text-decoration-color: color-mix(in oklch, var(--primary) 60%, transparent);
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+
+.prose :where(a):not(:where([class~="not-prose"] *)):hover {
+  text-decoration-color: var(--primary);
+}
+
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *)) {
+  font-size: 0.85em;
+  font-weight: 450;
+  padding: 0.15em 0.4em;
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *))::before,
+.prose :where(code):not(:where(pre *, [class~="not-prose"] *))::after {
+  content: none;
+}
+
+.prose :where(pre):not(:where([class~="not-prose"] *)) {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.875rem 1rem;
+  overflow-x: auto;
+}
+
+.prose :where(blockquote):not(:where([class~="not-prose"] *)) {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  border-left-width: 2px;
+}
+
+.prose :where(blockquote p):not(:where([class~="not-prose"] *))::before,
+.prose :where(blockquote p):not(:where([class~="not-prose"] *))::after {
+  content: none;
+}
+
+.prose :where(table):not(:where([class~="not-prose"] *)) {
+  font-size: 0.8125rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.prose :where(thead th):not(:where([class~="not-prose"] *)) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+  padding: 0.5rem 0.75rem;
+}
+
+.prose :where(tbody td):not(:where([class~="not-prose"] *)) {
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+}
+
+.prose :where(li::marker):not(:where([class~="not-prose"] *)) {
+  color: var(--muted-foreground);
+}
+
+.prose :where(details):not(:where([class~="not-prose"] *)) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.875rem;
+  margin: 1em 0;
+}
+
+.prose :where(summary):not(:where([class~="not-prose"] *)) {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+/*
+ * Entrance: fade + 8px rise, ease-out-caret. Static by default; only animates when the
+ * user has not asked for reduced motion. Pair with an [animation-delay:…] class.
+ */
+@keyframes caret-land {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@utility animate-land {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: caret-land 320ms var(--ease-out-caret) both;
   }
 }

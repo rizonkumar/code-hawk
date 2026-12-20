@@ -19,7 +19,8 @@ model User {
   sessions      Session[]
   accounts      Account[]
   repositories  Repository[]
-  userUsage     UserUsage?
+  aiSettings    AiSettings?
+  providerCredentials ProviderCredential[]
   subscriptionTier  String     @default("FREE")
   subscriptionStatus  String?     // active, cancelled and expired
 
@@ -75,31 +76,24 @@ model Verification {
   @@map("verification")
 }
 
-model UserUsage {
-  id              String @id @default(cuid())
-  userId          String @unique
-  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  repositoryCount  Int @default(0)
-  reviewCounts     Json @default("{}")
-
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  @@map("user_usage")
-}
-
 model Repository {
-  id        String @id
-  githubId  BigInt @unique
-  name      String
-  owner     String
-  fullName  String
-  url       String
+  id          String   @id
+  githubId    BigInt   @unique
+  name        String
+  owner       String
+  fullName    String
+  url         String
   description String?
   language    String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reviews Review[]
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews     Review[]
+
+  /// RAG indexing state: idle | indexing | ready | failed | disabled
+  indexStatus  String    @default("idle")
+  indexedAt    DateTime?
+  indexedFiles Int       @default(0)
+  indexError   String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -109,17 +103,65 @@ model Repository {
 }
 
 model Review {
-  id                  String @id @default(cuid())
-  repositoryId        String
-  repository          Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  pullRequestNumber   Int
-  pullRequestTitle    String
-  pullRequestURL      String
-  review              String @db.Text
-  status              String @default("completed") // completed, pending, failed
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  id                String     @id @default(cuid())
+  repositoryId      String
+  repository        Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pullRequestNumber Int
+  pullRequestTitle  String
+  pullRequestURL    String
+  /// Rendered markdown posted to GitHub (empty until completed)
+  review            String     @default("") @db.Text
+  /// pending | processing | completed | failed
+  status            String     @default("pending")
+  /// webhook | manual | rerun
+  trigger           String     @default("webhook")
+  provider          String?
+  model             String?
+  durationMs        Int?
+  /// APPROVE | REQUEST_CHANGES | NEEDS_DISCUSSION
+  verdict           String?
+  /// { critical, major, minor, nit }
+  issueCounts       Json?
+  /// Structured review (summary, walkthrough, issues, strengths, ...)
+  result            Json?
+  headSha           String?
+  error             String?    @db.Text
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   @@index([repositoryId])
+  @@index([repositoryId, pullRequestNumber])
+  @@index([status])
+  @@index([createdAt])
   @@map("review")
+}
+
+model AiSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider           String   @default("google")
+  model              String
+  customInstructions String?  @db.Text
+  ollamaBaseUrl      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("ai_settings")
+}
+
+model ProviderCredential {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String
+  /// AES-256-GCM ciphertext (see lib/crypto.ts); never returned to the client
+  encryptedKey String   @db.Text
+  /// last 4 characters of the key, for display
+  keyHint      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, provider])
+  @@map("provider_credential")
 }
